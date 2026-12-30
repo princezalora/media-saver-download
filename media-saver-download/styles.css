@@ -141,6 +141,21 @@ h1 { margin: 22px 0 19px; font-size: clamp(49px, 6vw, 74px); line-height: 1.02; 
 .page-hero p { max-width: 650px; margin: 0 auto; color: var(--muted); font-size: 14px; line-height: 1.75; }
 .page-tool { max-width: 690px; margin: 0 auto 64px; }
 .page-tool .download-card { padding: 28px 32px; }
+.format-option { display: flex; align-items: center; gap: 14px; padding: 15px; border: 1px solid var(--line); border-radius: 12px; background: #fcfbff; }
+.format-option[hidden] { display: none; }
+.meta-options { display: grid; gap: 10px; margin-top: 12px; }
+.meta-options[hidden] { display: none; }
+.meta-options .primary-button { width: auto; min-height: 42px; margin: 0; padding: 0 14px; }
+.primary-button[hidden] { display: none; }
+.disconnect-form { margin-top: 4px; }
+.disconnect-form .back-link { border: 0; padding: 0; background: transparent; cursor: pointer; }
+.format-badge { width: 52px; min-height: 48px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 10px; color: var(--purple-dark); background: var(--soft); font-size: 11px; font-weight: 800; }
+.format-copy { min-width: 0; display: grid; flex: 1; gap: 3px; }
+.format-copy strong { font-size: 12px; }
+.format-copy span { color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
+.format-quality { color: var(--green); font-size: 10px; font-weight: 700; white-space: nowrap; }
+.download-note { margin: 12px 0 0; color: var(--muted); font-size: 10px; line-height: 1.65; }
+.back-link { display: inline-block; margin-top: 14px; color: var(--purple); font-size: 11px; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .info-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 72px; }
 .info-card { padding: 21px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
 .info-card h2 { margin: 0 0 8px; font-size: 14px; }

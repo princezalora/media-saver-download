@@ -73,7 +73,7 @@
     "X / Twitter": "x-downloader/",
     YouTube: "youtube-downloader/"
   };
-  const mediaPattern = /\.(?:mp4|m4v|mov|webm|mp3|m4a|aac|ogg|wav|jpg|jpeg|png|gif|webp|avif)(?:$|[?#])/i;
+  const mediaPattern = /\.(mp4|m4v|mov|webm|mp3|m4a|aac|ogg|wav|jpg|jpeg|png|gif|webp|avif)(?:$|[?#])/i;
 
   document.querySelectorAll(".current-year").forEach((node) => {
     node.textContent = new Date().getFullYear();
@@ -115,6 +115,44 @@
     }
   }
 
+  function mediaFormat(url) {
+    const match = mediaPattern.exec(`${url.pathname}${url.search}${url.hash}`);
+    return match ? match[1].toUpperCase() : "Original";
+  }
+
+  function mediaFilename(url, format) {
+    const pathFilename = url.pathname.split("/").pop() || "media";
+    let filename = pathFilename;
+    try {
+      filename = decodeURIComponent(pathFilename);
+    } catch {
+      // Keep the encoded path segment when it contains malformed escapes.
+    }
+    filename = filename.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").replace(/[. ]+$/, "").slice(0, 180) || "media";
+    const extension = `.${format.toLowerCase()}`;
+    return filename.toLowerCase().endsWith(extension) ? filename : `${filename}${extension}`;
+  }
+
+  async function downloadMedia(url, format) {
+    const response = await fetch(url.href, { credentials: "omit" });
+    if (!response.ok) throw new Error(`The media server responded with ${response.status}.`);
+    const blob = await response.blob();
+    if (!blob.size) throw new Error("The media file is empty.");
+
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = mediaFilename(url, format);
+    anchor.hidden = true;
+    document.body.append(anchor);
+    try {
+      anchor.click();
+    } finally {
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    }
+  }
+
   function showMessage(result, kind, title, message, link) {
     result.replaceChildren();
     const heading = document.createElement("strong");
@@ -131,7 +169,6 @@
         anchor.target = "_blank";
         anchor.rel = "noopener noreferrer";
       }
-      if (link.download) anchor.download = "";
       result.append(anchor);
     }
     result.className = `result visible ${kind}`;
@@ -209,7 +246,7 @@
 
       submitButton.disabled = true;
       submitButton.classList.add("is-loading");
-      submitButton.querySelector("span").textContent = "Preparing…";
+      submitButton.querySelector("span").textContent = pagePlatform === "Facebook" ? "Processing…" : "Preparing…";
       result.hidden = true;
       await new Promise((resolve) => window.setTimeout(resolve, 180));
       const platform = identifyPlatform(url.hostname);
@@ -222,10 +259,15 @@
       if (platform && pagePlatform && platform !== pagePlatform) {
         const route = isFilePreview ? `../${platformRoutes[platform]}index.html` : `../${platformRoutes[platform]}`;
         showMessage(result, "error", `That’s a ${platform} link`, "Use the matching platform page for the right guidance.", { href: route, label: `Go to ${platform} page` });
+      } else if (platform === "Instagram" || platform === "Facebook") {
+        const route = `${pagePlatform ? "../" : ""}download.html#url=${encodeURIComponent(url.href)}`;
+        window.location.assign(route);
+        return;
       } else if (platform) {
         showMessage(result, "info", `${platform} link recognized`, "This static site has no authorized media provider connected, so it cannot retrieve a post or show made-up quality options. Use the platform’s official save or download options for content you’re allowed to keep.", { href: url.href, label: "Open the original post ↗", external: true });
       } else if (mediaPattern.test(`${url.pathname}${url.search}${url.hash}`)) {
-        showMessage(result, "success", "Direct media link is ready", "Use your browser’s save dialog if it offers one. Some servers open the media instead of downloading it.", { href: url.href, label: "Open / download media ↗", download: true, external: true });
+        const route = `${pagePlatform ? "../" : ""}download.html#url=${encodeURIComponent(url.href)}`;
+        window.location.assign(route);
       } else {
         showMessage(result, "error", "Unsupported link", "Use a public link from a supported platform or a direct image, video, or audio file URL.");
       }
@@ -237,4 +279,119 @@
 
     if (initialUrl) form.requestSubmit();
   });
+
+  const downloadButton = document.querySelector("[data-download-button]");
+  if (downloadButton) {
+    const result = document.querySelector("[data-download-result]");
+    const formatOption = document.querySelector("[data-format-option]");
+    const formatLabel = document.querySelector("[data-format-label]");
+    const filenameLabel = document.querySelector("[data-filename-label]");
+    const metaOptions = document.querySelector("[data-meta-options]");
+    const hashParams = new URLSearchParams(window.location.hash.slice(1));
+    const source = safeWebUrl(hashParams.get("url") || "");
+    const supportedMedia = source && source.href.length <= 2048 && mediaPattern.test(`${source.pathname}${source.search}${source.hash}`);
+
+    if (!result || !formatOption || !formatLabel || !filenameLabel || !metaOptions) return;
+    const authError = hashParams.get("error");
+    if (authError) {
+      downloadButton.disabled = true;
+      showMessage(result, "error", "Meta sign-in failed", authError);
+    } else if (supportedMedia) {
+      const format = mediaFormat(source);
+      formatLabel.textContent = format;
+      filenameLabel.textContent = mediaFilename(source, format);
+      formatOption.hidden = false;
+      downloadButton.disabled = false;
+      downloadButton.addEventListener("click", async () => {
+        downloadButton.disabled = true;
+        downloadButton.classList.add("is-loading");
+        downloadButton.querySelector("span").textContent = "Downloading…";
+        result.hidden = true;
+        try {
+          await downloadMedia(source, format);
+          showMessage(result, "success", "Download started", "Your original media file is being saved.", { href: source.href, label: "Open source media ↗", external: true });
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : "An unexpected browser error occurred.";
+          showMessage(result, "error", "Download couldn’t start", `The media server may block browser downloads. ${detail}`, { href: source.href, label: "Open source media ↗", external: true });
+        } finally {
+          downloadButton.disabled = false;
+          downloadButton.classList.remove("is-loading");
+          downloadButton.querySelector("span").textContent = `Download ${format}`;
+        }
+      });
+      downloadButton.querySelector("span").textContent = `Download ${format}`;
+    } else if (source && ["Instagram", "Facebook"].includes(identifyPlatform(source.hostname))) {
+      downloadButton.disabled = true;
+      downloadButton.hidden = true;
+      formatOption.hidden = true;
+      metaOptions.hidden = false;
+      showMessage(result, "info", "Checking connected media", "Only media from your connected Instagram professional accounts or Facebook Pages can be resolved.");
+      fetch("/api/meta/media", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: source.href })
+      }).then(async (response) => {
+        const data = response.headers.get("Content-Type")?.includes("application/json")
+          ? await response.json()
+          : { error: "The Meta media service is unavailable. Deploy the Cloudflare Pages Functions and configure the Meta app." };
+        if (response.status === 401) {
+          showMessage(result, "info", "Connect your Meta account", "Sign in with Meta to access media owned by your connected accounts.", {
+            href: `/api/meta/auth?url=${encodeURIComponent(source.href)}`,
+            label: "Connect Meta account"
+          });
+          return;
+        }
+        if (!response.ok) throw new Error(data.error || `Media lookup failed with status ${response.status}.`);
+        if (!Array.isArray(data.items) || data.items.length === 0) throw new Error("No downloadable media was returned for this link.");
+
+        result.hidden = true;
+        result.className = "result";
+        result.replaceChildren();
+        metaOptions.replaceChildren();
+        data.items.forEach((item, index) => {
+          const option = document.createElement("div");
+          option.className = "format-option";
+          const badge = document.createElement("span");
+          badge.className = "format-badge";
+          badge.textContent = item.format;
+          const copy = document.createElement("span");
+          copy.className = "format-copy";
+          const label = document.createElement("strong");
+          label.textContent = data.items.length > 1 ? `Media ${index + 1}` : "Original file";
+          const filename = document.createElement("span");
+          filename.textContent = item.filename;
+          copy.append(label, filename);
+          const link = document.createElement("a");
+          link.className = "primary-button";
+          link.href = item.downloadUrl;
+          const linkLabel = document.createElement("span");
+          linkLabel.textContent = `Download ${item.format}`;
+          link.append(linkLabel);
+          option.append(badge, copy, link);
+          metaOptions.append(option);
+        });
+        const logoutForm = document.createElement("form");
+        logoutForm.className = "disconnect-form";
+        logoutForm.method = "post";
+        logoutForm.action = "/api/meta/logout";
+        const logoutButton = document.createElement("button");
+        logoutButton.className = "back-link";
+        logoutButton.type = "submit";
+        logoutButton.textContent = "Disconnect Meta account";
+        logoutForm.append(logoutButton);
+        metaOptions.append(logoutForm);
+      }).catch((error) => {
+        showMessage(result, "error", "Media lookup failed", error instanceof Error ? error.message : "An unexpected error occurred.");
+      });
+    } else {
+      downloadButton.disabled = true;
+      downloadButton.hidden = true;
+      formatOption.hidden = true;
+      const platform = source && identifyPlatform(source.hostname);
+      const message = platform
+        ? `${platform} downloads are not available through this site’s authorized integrations.`
+        : "Return to the downloader and enter a direct media file or supported Instagram or Facebook link.";
+      showMessage(result, "error", source ? "Unsupported media link" : "No media link found", message, { href: "./", label: "Return to downloader" });
+    }
+  }
 })();
